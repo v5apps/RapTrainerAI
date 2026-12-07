@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI Rap Trainer v2</title>
+<style>
+:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--sub:#8e8e93;--ac:#c6ff00;--bad:#ff453a;--ok:#30d158;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#000}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,"SF Pro Display","Noto Sans KR",sans-serif;overflow-x:hidden}
+main{max-width:520px;margin:0 auto;padding:20px 18px 40px}
+h1{font-size:15px;color:var(--sub);font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin:6px 0 18px}
+.card{background:var(--card);border-radius:22px;padding:22px;margin-bottom:14px}
+.focus{color:var(--ac);font-size:13px;font-weight:700}
+.en{font-size:26px;line-height:1.3;font-weight:800;margin:10px 0}
+.ko{color:var(--sub);font-size:16px;line-height:1.5}
+mark{background:none;color:var(--ac);border-bottom:2px solid var(--ac)}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+.btns{display:flex;gap:10px;margin-top:12px}
+button{flex:1;border:0;border-radius:16px;padding:14px;font-size:16px;font-weight:700;background:#2c2c2e;color:var(--tx)}
+button.p{background:var(--ac);color:#000}
+button.rec{background:var(--bad);color:#fff}
+.tip{font-size:14px;color:var(--sub);margin-top:10px;line-height:1.5}
+.bar{height:8px;background:#2c2c2e;border-radius:4px;overflow:hidden;margin:6px 0 14px}
+.bar i{display:block;height:100%;background:var(--ac)}
+.hide{display:none}
+.row{display:flex;justify-content:space-between;font-size:14px}
+</style></head><body><main>
+<h1>AI Rap Trainer</h1><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<div id="home">
+ <div class="card"><div class="focus" id="focus"></div>
+ <div class="en" id="en"></div><div class="ko" id="ko"></div>
+ <div class="tip" id="meta"></div><div class="tip">소리 내어 읽어 본 뒤 느낌을 눌러 주세요.</div>
+ <div class="btns"><button id="say">▶ 듣기</button><button id="hard">😵 어려웠어요</button><button class="p" id="easy">😎 쉬웠어요</button></div>
+ <div id="res" class="tip"></div></div>
+ <div class="btns"><button class="p" id="next">새로운 랩 생성</button><button id="ana">내 발음 분석</button></div>
+</div>
+<div id="stats" class="hide"><div class="card" id="sbody"></div><div class="btns"><button class="p" id="back">연습으로</button><button id="reset">기록 초기화</button></div></div>
+</main>
+<script>
+const CAT={th:{n:"TH",re:/th/i,tip:"혀끝을 윗니와 아랫니 사이에 가볍게 두고 공기를 내보내세요. S처럼 혀를 뒤로 빼지 않습니다."},
+rl:{n:"R / L",re:/[rl]/i,tip:"R은 혀끝을 닿지 않게 말아 올리고, L은 혀끝을 윗잇몸에 대세요."},
+fv:{n:"F / V",re:/[fv]/i,tip:"윗니를 아랫입술에 살짝 대고 바람을 내보내세요. V는 성대를 울립니다."},
+str:{n:"STR 자음 연속",re:/str|spr|scr/i,tip:"스-트-르 사이에 모음을 넣지 말고 한 번에 이어 발음하세요."},
+end:{n:"어말 자음",re:/[tdkp]s?$|st$|ts$/i,tip:"단어 끝 자음을 생략하지 말고 짧게라도 닫아 주세요."}};
+const BANK={th:[["Three thin thieves throw thick threads through the thorn.","쓰리 씬 씨브즈 쓰로우 씩 쓰레즈 쓰루 더 쏜"],["Thirty thoughtful thinkers think through things.","써리 쏘트풀 씽커즈 씽크 쓰루 씽즈"],["That brother's mother gathers feathers together.","댓 브러더즈 마더 개더즈 페더즈 투게더"]],
+rl:[["Real rare rivers roll loud, lively lights like lullabies.","리얼 레어 리버즈 롤 라우드 라이블리 라이츠 라익 럴러바이즈"],["Red lorries roll along rainy railroads.","레드 로리즈 롤 얼롱 레이니 레일로즈"],["Larry's little relay really rarely lags.","래리즈 리틀 릴레이 리얼리 레얼리 랙스"]],
+fv:[["Five fierce vipers voyage over velvet fields.","파이브 피어스 바이퍼즈 보이이지 오버 벨벳 필즈"],["Very fresh fruit flavors fill vivid vases.","베리 프레쉬 프룻 플레이버즈 필 비빗 베이시즈"]],
+str:[["Strong street strikers stretch straight strings.","스트롱 스트리트 스트라이커즈 스트레취 스트레이트 스트링즈"],["Spring storms strike strange streams.","스프링 스톰즈 스트라이크 스트레인지 스트림즈"]],
+end:[["Fast hands lift crisp tracks, best acts last.","패스트 핸즈 리프트 크리습 트랙스 베스트 액츠 래스트"],["Quick picks kept sharp tests against tough texts.","퀵 픽스 켑트 샤프 테스츠 어게인스트 터프 텍스츠"]],
+mix:[["The three real rivers rush through fresh frost.","더 쓰리 리얼 리버즈 러쉬 쓰루 프레쉬 프로스트"],["Thick strong rails thrill the freight friends first.","씩 스트롱 레일즈 쓰릴 더 프레이트 프렌즈 퍼스트"]]};
+const K="rapTrainer2";
+let P=JSON.parse(localStorage.getItem(K)||"null")||{n:0,c:{},level:1};
+try{P=JSON.parse(localStorage.getItem(K))||P}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(P))}catch(e){}};
+const $=id=>document.getElementById(id);
+let cur=null,lastKey="";
+function acc(k){const c=P.c[k];return c&&c.t?c.ok/c.t:null}
+function pick(){ // weakest/untested category first; mix when all >=80%
+ const ks=Object.keys(CAT);let best=null,bs=-1;
+ ks.forEach(k=>{const c=P.c[k];const t=c?c.t:0;const a=acc(k);const s=a===null?.6:(1-a)*Math.min(1,.4+t/10);if(s>bs){bs=s;best=k}});
+ const allGood=ks.every(k=>(acc(k)||0)>=.8&&P.c[k].t>=4);
+ const cat=allGood||(P.n>0&&P.n%4===3)?"mix":best;
+ const arr=BANK[cat].filter(x=>x[0]!==lastKey);const l=arr[Math.floor(Math.random()*arr.length)]||BANK[cat][0];
+ cur={cat,en:l[0],ko:l[1]};lastKey=l[0];draw()}
+function words(s){return s.toLowerCase().replace(/[^a-z' ]/g,"").split(/\s+/).filter(Boolean)}
+function draw(){
+ const w=cur.en.split(" "),kw=cur.ko.split(" ");
+ const focusRe=cur.cat==="mix"?null:CAT[cur.cat].re;
+ const hl=x=>focusRe?(focusRe.test(x)?`<mark>${x}</mark>`:x):(Object.values(CAT).some(c=>c.re.test(x))?`<mark>${x}</mark>`:x);
+ $("en").innerHTML=w.map(hl).join(" ");$("ko").textContent=cur.ko;
+ $("focus").textContent="오늘의 집중: "+(cur.cat==="mix"?"복합 발음":CAT[cur.cat].n);
+ $("meta").textContent="난이도 Lv."+P.level+" · 권장 속도 "+(P.level<3?"느리게":"보통")+" · 단어 수 "+w.length;
+ $("res").innerHTML="";}
+$("next").onclick=pick; // AI 생성은 보류 (ai() 함수는 나중에 다시 연결)
+$("say").onclick=()=>{const s=window.speechSynthesis;if(!s){$("res").textContent="이 브라우저는 음성 재생을 지원하지 않습니다.";return}
+ if(s.speaking){s.cancel();$("say").textContent="▶ 듣기";return}
+ const u=new SpeechSynthesisUtterance(cur.en);u.lang="en-US";
+ const vs=s.getVoices(),v=vs.find(x=>x.lang==="en-US"&&/Samantha|Google US|Aaron|Alex/i.test(x.name))||vs.find(x=>x.lang==="en-US");
+ if(v)u.voice=v;u.rate=P.level<3?.65:.9;u.onend=u.onerror=()=>{$("say").textContent="▶ 듣기"};
+ $("say").textContent="■ 정지";s.speak(u)};
+function rate(ok){const hit=new Set();cur.en.toLowerCase().split(/\s+/).forEach(w=>Object.keys(CAT).forEach(k=>{if(CAT[k].re.test(w))hit.add(k)}));
+ hit.forEach(k=>{const c=P.c[k]=P.c[k]||{ok:0,t:0};c.t++;if(ok)c.ok++});P.n++;
+ const t=Object.values(P.c),a=t.reduce((x,c)=>x+c.ok,0)/Math.max(1,t.reduce((x,c)=>x+c.t,0));
+ if(a>.85&&P.level<5)P.level++;else if(a<.5&&P.level>1)P.level--;save();nextLine()}
+$("easy").onclick=()=>rate(true);$("hard").onclick=()=>rate(false);
+let Q=[];
+function nextLine(){if(Q.length){const l=Q.shift();cur={cat:"mix",en:l.en,ko:l.ko};draw()}else pick()}
+let sb=null;
+try{sb=window.supabase.createClient("https://qshgvcbcvumdzyyvpswx.supabase.co","sb_publishable_9MLuge-dBiQdKny-OCwVVg_haowe7e3")}catch(e){}
+async function ai(){
+ $("res").textContent="AI가 맞춤 랩을 만드는 중...";
+ try{if(!sb)throw 0;const g=await sb.auth.getSession();if(!g.data.session)await sb.auth.signInAnonymously();
+  const weak=Object.keys(CAT).filter(k=>P.c[k]&&P.c[k].t>=2).sort((a,b)=>acc(a)-acc(b)).slice(0,3).map(k=>CAT[k].n);
+  const r=await sb.functions.invoke("generate",{body:{weak,level:P.level}});
+  if(r.error||!r.data||!r.data.lines)throw 0;Q=r.data.lines;nextLine();$("res").textContent="AI 맞춤 랩 "+Q.length+"줄 추가됨"}
+ catch(e){$("res").textContent="AI 생성을 쓸 수 없어 기본 문장으로 이어갑니다.";pick()}}
+$("ana").onclick=()=>{$("home").classList.add("hide");$("stats").classList.remove("hide");
+ let h="<b>내 발음 프로필</b><div class='tip'>연습 "+P.n+"회 · Lv."+P.level+"</div><br>";
+ Object.keys(CAT).forEach(k=>{const a=acc(k);const n=P.c[k]?P.c[k].t:0;
+  h+=`<div class="row"><span>${CAT[k].n}</span><span>${a===null?"데이터 없음":Math.round(a*100)+"% ("+n+"개 단어)"}</span></div><div class="bar"><i style="width:${a===null?0:a*100}%"></i></div>`});
+ h+="<div class='tip'>정확도는 직접 누른 "쉬웠어요/어려웠어요" 기록입니다. 마이크 분석은 다음 버전에서 추가됩니다.</div>";
+ $("sbody").innerHTML=h};
+$("back").onclick=()=>{$("stats").classList.add("hide");$("home").classList.remove("hide")};
+$("reset").onclick=()=>{P={n:0,c:{},level:1};save();$("ana").onclick()};
+pick();
+</script></body></html>
