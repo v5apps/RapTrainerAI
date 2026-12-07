@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AI Rap Trainer v2</title>
+<title>AI Rap Trainer</title>
 <style>
 :root{--bg:#000;--card:#1c1c1e;--tx:#fff;--sub:#8e8e93;--ac:#c6ff00;--bad:#ff453a;--ok:#30d158;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root{--bg:#000}}
@@ -25,12 +25,12 @@ button.rec{background:var(--bad);color:#fff}
 .hide{display:none}
 .row{display:flex;justify-content:space-between;font-size:14px}
 </style></head><body><main>
-<h1>AI Rap Trainer</h1><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<h1>AI Rap Trainer</h1>
 <div id="home">
  <div class="card"><div class="focus" id="focus"></div>
  <div class="en" id="en"></div><div class="ko" id="ko"></div>
- <div class="tip" id="meta"></div><div class="tip">소리 내어 읽어 본 뒤 느낌을 눌러 주세요.</div>
- <div class="btns"><button id="say">▶ 듣기</button><button id="hard">😵 어려웠어요</button><button class="p" id="easy">😎 쉬웠어요</button></div>
+ <div class="tip" id="meta"></div>
+ <div class="btns"><button id="say">▶ 시범 듣기</button><button class="p" id="rec">● 녹음</button></div>
  <div id="res" class="tip"></div></div>
  <div class="btns"><button class="p" id="next">새로운 랩 생성</button><button id="ana">내 발음 분석</button></div>
 </div>
@@ -48,7 +48,7 @@ fv:[["Five fierce vipers voyage over velvet fields.","파이브 피어스 바이
 str:[["Strong street strikers stretch straight strings.","스트롱 스트리트 스트라이커즈 스트레취 스트레이트 스트링즈"],["Spring storms strike strange streams.","스프링 스톰즈 스트라이크 스트레인지 스트림즈"]],
 end:[["Fast hands lift crisp tracks, best acts last.","패스트 핸즈 리프트 크리습 트랙스 베스트 액츠 래스트"],["Quick picks kept sharp tests against tough texts.","퀵 픽스 켑트 샤프 테스츠 어게인스트 터프 텍스츠"]],
 mix:[["The three real rivers rush through fresh frost.","더 쓰리 리얼 리버즈 러쉬 쓰루 프레쉬 프로스트"],["Thick strong rails thrill the freight friends first.","씩 스트롱 레일즈 쓰릴 더 프레이트 프렌즈 퍼스트"]]};
-const K="rapTrainer2";
+const K="rapTrainer1";
 let P=JSON.parse(localStorage.getItem(K)||"null")||{n:0,c:{},level:1};
 try{P=JSON.parse(localStorage.getItem(K))||P}catch(e){}
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(P))}catch(e){}};
@@ -71,34 +71,39 @@ function draw(){
  $("focus").textContent="오늘의 집중: "+(cur.cat==="mix"?"복합 발음":CAT[cur.cat].n);
  $("meta").textContent="난이도 Lv."+P.level+" · 권장 속도 "+(P.level<3?"느리게":"보통")+" · 단어 수 "+w.length;
  $("res").innerHTML="";}
-$("next").onclick=pick; // AI 생성은 보류 (ai() 함수는 나중에 다시 연결)
-$("say").onclick=()=>{const s=window.speechSynthesis;if(!s){$("res").textContent="이 브라우저는 음성 재생을 지원하지 않습니다.";return}
- if(s.speaking){s.cancel();$("say").textContent="▶ 듣기";return}
- const u=new SpeechSynthesisUtterance(cur.en);u.lang="en-US";
- const vs=s.getVoices(),v=vs.find(x=>x.lang==="en-US"&&/Samantha|Google US|Aaron|Alex/i.test(x.name))||vs.find(x=>x.lang==="en-US");
- if(v)u.voice=v;u.rate=P.level<3?.65:.9;u.onend=u.onerror=()=>{$("say").textContent="▶ 듣기"};
- $("say").textContent="■ 정지";s.speak(u)};
-function rate(ok){const hit=new Set();cur.en.toLowerCase().split(/\s+/).forEach(w=>Object.keys(CAT).forEach(k=>{if(CAT[k].re.test(w))hit.add(k)}));
- hit.forEach(k=>{const c=P.c[k]=P.c[k]||{ok:0,t:0};c.t++;if(ok)c.ok++});P.n++;
- const t=Object.values(P.c),a=t.reduce((x,c)=>x+c.ok,0)/Math.max(1,t.reduce((x,c)=>x+c.t,0));
- if(a>.85&&P.level<5)P.level++;else if(a<.5&&P.level>1)P.level--;save();nextLine()}
-$("easy").onclick=()=>rate(true);$("hard").onclick=()=>rate(false);
-let Q=[];
-function nextLine(){if(Q.length){const l=Q.shift();cur={cat:"mix",en:l.en,ko:l.ko};draw()}else pick()}
-let sb=null;
-try{sb=window.supabase.createClient("https://qshgvcbcvumdzyyvpswx.supabase.co","sb_publishable_9MLuge-dBiQdKny-OCwVVg_haowe7e3")}catch(e){}
-async function ai(){
- $("res").textContent="AI가 맞춤 랩을 만드는 중...";
- try{if(!sb)throw 0;const g=await sb.auth.getSession();if(!g.data.session)await sb.auth.signInAnonymously();
-  const weak=Object.keys(CAT).filter(k=>P.c[k]&&P.c[k].t>=2).sort((a,b)=>acc(a)-acc(b)).slice(0,3).map(k=>CAT[k].n);
-  const r=await sb.functions.invoke("generate",{body:{weak,level:P.level}});
-  if(r.error||!r.data||!r.data.lines)throw 0;Q=r.data.lines;nextLine();$("res").textContent="AI 맞춤 랩 "+Q.length+"줄 추가됨"}
- catch(e){$("res").textContent="AI 생성을 쓸 수 없어 기본 문장으로 이어갑니다.";pick()}}
+$("next").onclick=pick;
+$("say").onclick=()=>{if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(cur.en);u.lang="en-US";u.rate=P.level<3?.65:.9;speechSynthesis.speak(u)};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rc=null,on=false;
+$("rec").onclick=()=>{
+ if(!SR){$("res").innerHTML="<span class='bad'>이 브라우저는 음성 인식을 지원하지 않아 <b>분석 불확실</b>입니다. Safari/Chrome 최신 버전에서 시도하세요.</span>";return}
+ if(on){rc.stop();return}
+ rc=new SR();rc.lang="en-US";rc.interimResults=false;rc.maxAlternatives=1;
+ rc.onstart=()=>{on=true;$("rec").textContent="■ 종료";$("rec").className="rec";$("res").textContent="마이크로 문장을 읽어 주세요. (발음 분석 목적으로만 사용되며 음성은 저장하지 않습니다)"};
+ rc.onend=()=>{on=false;$("rec").textContent="● 녹음";$("rec").className="p"};
+ rc.onerror=e=>{$("res").innerHTML="<span class='bad'>마이크 오류: "+e.error+" — 권한을 확인하세요.</span>"};
+ rc.onresult=e=>score(e.results[0][0].transcript,e.results[0][0].confidence);
+ try{rc.start()}catch(e){}};
+function score(tr,conf){
+ const tw=words(cur.en),hw=words(tr),pool=hw.slice();
+ const out=tw.map(w=>{const i=pool.indexOf(w);if(i>=0){pool.splice(i,1);return{w,ok:1}}return{w,ok:0}});
+ const okN=out.filter(o=>o.ok).length,pct=Math.round(okN/tw.length*100);
+ const unsure=!conf||conf<.5||hw.length<tw.length*.4;
+ let h=`<div class="row"><b>단어 일치도</b><b class="${pct>=80?'ok':'bad'}">${pct}%</b></div><div class="bar"><i style="width:${pct}%"></i></div>`;
+ h+=out.map(o=>`<span class="${o.ok?'ok':'bad'}">${o.w}</span>`).join(" ");
+ h+=`<div class="tip">인식된 문장: “${tr}” (인식 신뢰도 ${conf?Math.round(conf*100)+"%":"알 수 없음"})</div>`;
+ if(unsure){h+=`<div class="tip bad">인식 신뢰도가 낮아 <b>분석 불확실</b>입니다. 기록에 반영하지 않았어요. 조용한 곳에서 다시 시도해 보세요.</div>`}
+ else{const hit=new Set();
+  out.forEach(o=>Object.keys(CAT).forEach(k=>{if(CAT[k].re.test(o.w)){const c=P.c[k]=P.c[k]||{ok:0,t:0};c.t++;if(o.ok)c.ok++;else hit.add(k)}}));
+  P.n++;const tot=Object.values(P.c);const a=tot.reduce((s,c)=>s+c.ok,0)/Math.max(1,tot.reduce((s,c)=>s+c.t,0));
+  if(a>.85&&P.level<5)P.level++;else if(a<.5&&P.level>1)P.level--;save();
+  hit.forEach(k=>h+=`<div class="tip"><b class="bad">${CAT[k].n}: 개선 필요</b><br>${CAT[k].tip}</div>`);
+  if(!hit.size)h+=`<div class="tip ok">좋아요! 취약 발음이 정확히 인식됐어요.</div>`;}
+ $("res").innerHTML=h}
 $("ana").onclick=()=>{$("home").classList.add("hide");$("stats").classList.remove("hide");
  let h="<b>내 발음 프로필</b><div class='tip'>연습 "+P.n+"회 · Lv."+P.level+"</div><br>";
  Object.keys(CAT).forEach(k=>{const a=acc(k);const n=P.c[k]?P.c[k].t:0;
   h+=`<div class="row"><span>${CAT[k].n}</span><span>${a===null?"데이터 없음":Math.round(a*100)+"% ("+n+"개 단어)"}</span></div><div class="bar"><i style="width:${a===null?0:a*100}%"></i></div>`});
- h+="<div class='tip'>정확도는 직접 누른 "쉬웠어요/어려웠어요" 기록입니다. 마이크 분석은 다음 버전에서 추가됩니다.</div>";
+ h+="<div class='tip'>단어 일치도는 음성 인식 기반 추정치이며, 음소 단위 정밀 분석이 아닙니다. 표본이 적은 항목은 확정하지 않습니다.</div>";
  $("sbody").innerHTML=h};
 $("back").onclick=()=>{$("stats").classList.add("hide");$("home").classList.remove("hide")};
 $("reset").onclick=()=>{P={n:0,c:{},level:1};save();$("ana").onclick()};
